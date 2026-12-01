@@ -1,10 +1,11 @@
-#![feature(range_into_bounds)]
+#![feature(range_intersect)]
 
 use std::borrow::Cow;
-use std::ops::{Bound, IntoBounds, RangeBounds};
+use std::ops::RangeFrom;
 use std::path::PathBuf;
 use std::fs::File;
 use std::error::Error;
+use std::range::{Range, RangeIntersect};
 use elfrust::{self, ElfFile, ElfProgHeader, ElfSectionHeader, SymTableSection};
 use clap::{Parser, Args};
 use tabled::Tabled;
@@ -14,24 +15,20 @@ use tabled::{builder::Builder, settings::style::Style, Table};
 use tabled::grid::config::Entity;
 use pager::Pager;
 
+// We only use it with RangeFrom for the moment anyway.
+struct Columns(RangeFrom<usize>);
 
-struct Columns<R: RangeBounds<usize>>(R);
-
-impl<R, Rec> Object<Rec> for Columns<R>
+impl<Rec> Object<Rec> for Columns
 where
-    R: IntoBounds<usize> + Clone,
     Rec: Records,
 {
     type Iter = Box<dyn Iterator<Item = Entity>>;
 
     fn cells(&self, rec: &Rec) -> Self::Iter {
+        let r1 : std::range::Range<_> = (0..rec.count_columns()).into();
+        let r2 : std::range::RangeFrom<_> = self.0.clone().into();
         let i : Box<dyn Iterator<Item = usize>> =
-            match (0..rec.count_columns()).intersect(self.0.clone()) {
-                (Bound::Unbounded, _) | (_, Bound::Unbounded) => panic!("impossible"),
-                (Bound::Excluded(_), _) => panic!("impossible?"),
-                (Bound::Included(s), Bound::Included(e)) => Box::new((s..=e).into_iter()),
-                (Bound::Included(s), Bound::Excluded(e)) => Box::new((s..e).into_iter()),
-            };
+            Box::new (Range::into_iter(r1.intersect(r2)));
 
         Box::new(i.map(|i| Entity::Column(i)))
     }
